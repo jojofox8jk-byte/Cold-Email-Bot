@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="topbar">
+  <div>
+    <h1>Draft Log</h1>
+    <p>Previously created Gmail draft campaigns from this local machine.</p>
+  </div>
+  <a class="button" href="/">New campaign</a>
+</section>
+
+<section class="preview">
+  {% if runs %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Created</th>
+            <th>Campaign</th>
+            <th>Recipients</th>
+            <th>Drafts</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for run in runs %}
+            <tr>
+              <td>{{ run.created_at }}</td>
+              <td><span class="hash">{{ run.campaign_hash[:16] }}</span></td>
+              <td>{{ run.recipient_count }}</td>
+              <td>{{ run.draft_count }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="notice">No draft campaigns have been created yet.</div>
+  {% endif %}
+</section>
+{% endblock %}

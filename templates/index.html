@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="topbar">
+  <div>
+    <h1>Gmail Draft Automation Bot</h1>
+    <p>Create personalized Gmail drafts from a CSV and reusable email blueprint.</p>
+    <p class="sender-line">Required sender: <strong>{{ required_sender_email }}</strong></p>
+  </div>
+  <div class="auth-card">
+    <a class="secondary-link" href="/logs">Draft log</a>
+    {% if credentials_ready %}
+      {% if authorized %}
+        <span class="status good">Signed in as {{ authorized_email }}</span>
+      {% else %}
+        <a class="button" href="/auth">Sign in with Gmail</a>
+        {% if authorized_email %}
+          <span class="status warn">Current: {{ authorized_email }}</span>
+        {% endif %}
+      {% endif %}
+    {% else %}
+      <span class="status warn">No OAuth credentials</span>
+    {% endif %}
+    {% if smtp_ready %}
+      <span class="status good">SMTP ready</span>
+    {% else %}
+      <span class="status warn">SMTP not configured</span>
+    {% endif %}
+  </div>
+</section>
+
+{% if created %}
+<section class="notice success">
+  <strong>{{ created|length }} Gmail drafts created.</strong>
+  <ul>
+    {% for email, draft_id in created %}
+      <li>{{ email }} — draft {{ draft_id }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if sent %}
+<section class="notice success">
+  <strong>{{ sent|length }} email sent.</strong>
+  <ul>
+    {% for email, message_id in sent %}
+      <li>{{ email }} — message {{ message_id }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="workspace">
+  <form class="composer" action="/pairs-preview" method="post">
+    <label>
+      Email address and company name pairs
+      <textarea name="recipient_pairs" rows="7" placeholder="owner@example.com, Tired Tire" required>{{ recipient_pairs }}</textarea>
+    </label>
+    <label>
+      Subject blueprint
+      <input name="subject_template" value="{{ form.subject_template }}" required>
+    </label>
+    <label>
+      Body blueprint HTML
+      <textarea name="body_template" rows="12" required>{{ form.body_template }}</textarea>
+    </label>
+    <label class="check">
+      <input type="checkbox" name="allow_blank_values" {% if form.allow_blank_values %}checked{% endif %}>
+      Allow blank placeholder values after preview
+    </label>
+    <button type="submit">Preview campaign</button>
+  </form>
+
+  <aside class="rules">
+    <h2>Required before drafts</h2>
+    <ul>
+      <li>CSV includes an email column.</li>
+      <li>Batch has 100 rows or fewer.</li>
+      <li>No invalid or duplicate emails.</li>
+      <li>All placeholders match CSV columns.</li>
+      <li>Body includes unsubscribe, opt-out, contact, or address text.</li>
+    </ul>
+  </aside>
+</section>
+
+{% if preview %}
+<section class="preview">
+  <div class="preview-header">
+    <div>
+      <h2>Preview</h2>
+      <p>{{ preview.valid_recipients|length }} valid of {{ preview.recipients|length }} recipients</p>
+    </div>
+    <span class="hash">Campaign {{ preview.campaign_hash[:12] }}</span>
+  </div>
+
+  {% if preview.errors %}
+    <div class="notice error">
+      <strong>Fix these before creating drafts:</strong>
+      <ul>
+        {% for error in preview.errors %}
+          <li>{{ error }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  {% if preview.warnings %}
+    <div class="notice warn-box">
+      <strong>Warnings:</strong>
+      <ul>
+        {% for warning in preview.warnings %}
+          <li>{{ warning }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <div class="recipient-list">
+    {% for recipient in preview.recipients %}
+      <article class="recipient {% if recipient.errors or recipient.missing_placeholders %}bad{% endif %}">
+        <header>
+          <strong>{{ recipient.email or "Missing email" }}</strong>
+          <span>Row {{ recipient.index }}</span>
+        </header>
+        {% if recipient.errors %}
+          <p class="inline-error">{{ recipient.errors|join(", ") }}</p>
+        {% endif %}
+        {% if recipient.missing_placeholders %}
+          <p class="inline-error">Missing values: {{ recipient.missing_placeholders|join(", ") }}</p>
+        {% endif %}
+        <h3>{{ recipient.subject }}</h3>
+        <div class="body-preview">{{ recipient.body_html|safe }}</div>
+      </article>
+    {% endfor %}
+  </div>
+
+  {% if preview.is_ready and authorized %}
+    <form class="draft-form" action="/create-drafts" method="post">
+      <textarea hidden name="csv_text">{{ form.csv_text }}</textarea>
+      <input type="hidden" name="subject_template" value="{{ form.subject_template|e }}">
+      <textarea hidden name="body_template">{{ form.body_template }}</textarea>
+      {% if form.allow_blank_values %}
+        <input type="hidden" name="allow_blank_values" value="on">
+      {% endif %}
+      <button type="submit">Create Gmail drafts</button>
+    </form>
+  {% elif preview.is_ready %}
+    <div class="notice warn-box">Sign in as {{ required_sender_email }} with OAuth before creating drafts.</div>
+  {% endif %}
+
+  {% if preview.is_ready and can_send %}
+    <form class="draft-form" action="/send-emails" method="post">
+      <textarea hidden name="csv_text">{{ form.csv_text }}</textarea>
+      <input type="hidden" name="subject_template" value="{{ form.subject_template|e }}">
+      <textarea hidden name="body_template">{{ form.body_template }}</textarea>
+      {% if form.allow_blank_values %}
+        <input type="hidden" name="allow_blank_values" value="on">
+      {% endif %}
+      <button type="submit" class="danger">Send email now</button>
+    </form>
+  {% elif preview.is_ready %}
+    <div class="notice warn-box">Configure Gmail SMTP or sign in as {{ required_sender_email }} before sending email.</div>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}
